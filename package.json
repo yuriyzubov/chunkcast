@@ -3,8 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "chunkcast: the gallery of demos, the pipeline, map, register, stitch and track pages, the code panel and its chat, built on chunkmirage's browser engine (chunkmirage)",
+  "description": "chunkcast: a viewer for chunked volumes computed in the browser, with a code panel and its AI chat, built on chunkmirage's browser engine",
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc -p tsconfig.json",
     "build": "vite build",
     "preview": "vite preview",
@@ -18,7 +19,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
     "@lezer/highlight": "1.2.5",
-    "chunkmirage": "*",
+    "chunkmirage": "0.1.0-alpha.7",
     "deep-chat": "2.5.1",
     "ol": "10.10.0"
   },
@@ -27,5 +28,10 @@
     "@webgpu/types": "0.1.74",
     "typescript": "7.0.2",
     "vite": "8.3.1"
+  },
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yuriyzubov/chunkcast"
   }
 }

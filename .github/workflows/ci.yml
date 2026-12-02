@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:  # typecheck, the boundary test and the build, on the engine from npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # npm install, not npm ci, until the lockfile is committed: it can be made only once
+      # chunkmirage's browser engine is on npm
+      - run: npm install
+      - run: npm run check

@@ -508,7 +508,7 @@ $("copy").addEventListener("click", () => void navigator.clipboard.writeText($("
 start().catch((e) => { console.error(e); status(`Failed: ${(e as Error).message ?? e}`); });
 
 // ------------------------------------------------ served from this machine: a log
-/** On a page served by web/viewer/serve.py (which answers its first post to /log), what the engine
+/** On a page served by serve.py (which answers its first post to /log), what the engine
  * is doing (every 2 s while it changes: chunks computed, running, waiting, given up, failed,
  * and the service worker's store reads), each chunk that failed, and the page's, viewer's and
  * service worker's errors, posted to /log, which prints them: a demo followed from the

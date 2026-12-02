@@ -1,7 +1,7 @@
-"""Serve the built browser page (web/viewer/dist) over https, with Neuroglancer on the same origin.
+"""Serve the built pages (dist/) over https, with Neuroglancer on the same origin.
 
-    cd web && npm ci && npm run build && cd ..
-    uv run python web/viewer/serve.py [--port N] [--host 0.0.0.0] [PAGE?QUERY]
+    npm install && npm run build
+    uv run --with chunkmirage python serve.py [--port N] [--host 0.0.0.0] [PAGE?QUERY]
 
 Browsers only allow WebGPU and service workers on secure pages (https, or localhost), so a
 plain ``http://<machine IP>`` link would not work from another computer. This serves the
@@ -23,9 +23,9 @@ worker answers the viewer's requests for the registered volume, and a service wo
 only sees requests from pages on its own origin. Nothing here computes anything: the
 page reads the images from their own URLs and does all the work in the viewer's browser,
 so any static https host serves it just as well: the docs site is one, with its own
-Neuroglancer build under ``ng/``. (On one machine, ``npm run preview`` in web/ does the same
-for localhost.) For the fly example, fetch it into web/viewer/public/data before building
-(``uv run python web/viewer/scripts/fetch_example.py web/viewer/public/data``).
+Neuroglancer build under ``ng/``. (On one machine, ``npm run preview`` does the same
+for localhost.) For the fly example, fetch it into public/data before building
+(``uv run python scripts/fetch_example.py public/data``).
 """
 
 from __future__ import annotations
