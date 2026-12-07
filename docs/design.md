@@ -44,8 +44,9 @@ needs no Python, and has no copy out of Pyodide's memory:
             ↑copy = CPU to GPU, ↓copy = GPU to CPU
 ```
 
-How much faster option 2 is, and whether option 4 is faster than Pyodide alone, is not
-known yet: the first step measures it.
+The first step measured it (see [Step 1: the measurement](#step-1-the-measurement)): for a
+filter of one step, option 2 is only 0.4 to 0.8 ms faster than option 4, so option 2 is
+for kernels that no shader does, not for speed.
 
 ### What option 4 needs
 
@@ -101,6 +102,21 @@ the chat as Python's errors do now.
 Not in this order yet: the LLM seeing a screenshot of the viewer with each message (the
 [roadmap](roadmap.md#2-integration-with-llms), goal 2). It stays on the roadmap and is
 planned later.
+
+### Step 1: the measurement
+
+Done 2026-12-07, in Chrome 157 on an Apple GPU (Metal 3): a 128³ float32 chunk with a halo
+of 4 sigma through a Gaussian filter, sigma 0.5 to 16
+([results](../bench/out/RESULTS.md), the page and its data in [bench/](../bench/)). The
+GPU's results agree with scipy to within 5e-7.
+
+* Option 4 is faster than Pyodide alone at every sigma: 4.6 times at sigma 0.5 (3.7 against
+  17 ms per chunk), 115 times at sigma 16 (18 ms against 2.1 s). So step 2 goes ahead.
+* The Python call costs 0.1 to 0.2 ms, and option 4 is 0.4 to 0.8 ms slower than option 2.
+* At sigma 16 the copy to the GPU is the largest part (9.8 of 18.5 ms): the block with its
+  halo is 256³, eight times the chunk. Arrays must stay on the GPU between calls.
+
+One GPU only, a kernel of one step, and the time to read and decode a chunk not counted.
 
 ## Open questions
 
