@@ -11,11 +11,13 @@
 </head>
 <body>
   <h1>One chunk through a Gaussian filter: CPU and GPU</h1>
-  <p>Step 1 of chunkcast's design notes. A 128³ float32 chunk with its halo goes through
-    scipy in Pyodide (a), Python in Pyodide calling a WebGPU shader (b), and the shader alone (c),
-    for sigma 0.5 to 16. It takes a few minutes; keep this tab in front. The results are saved
-    to <code>bench/out/step1.json</code> on the machine that runs the server.</p>
-  <p><button id="run">Run</button></p>
+  <p>chunkcast's design notes, steps 1 and 2. A 128³ float32 chunk with its halo goes through
+    scipy in Pyodide (a), Python in Pyodide calling a WebGPU shader with <code>await</code> (b) or
+    with <code>run_sync</code> (b-sync, needs JSPI), and the shader alone (c), for sigma 0.5 to 16.
+    Keep this tab in front while it runs. The results are saved to <code>bench/out/</code> on the
+    machine that runs the server.</p>
+  <p><button data-run="step1">Step 1: a, b, c (a few minutes)</button>
+    <button data-run="jspi">Step 2 check: b and b-sync (about a minute)</button></p>
   <pre id="log"></pre>
   <script type="module" src="./main.ts"></script>
 </body>
