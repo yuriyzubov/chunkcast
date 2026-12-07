@@ -1,0 +1,111 @@
+# Design
+
+The decisions behind chunkcast and the order in which it is built. The goals are in the
+[roadmap](roadmap.md). Work marked **engine** lands in
+[chunkmirage](https://github.com/JaneliaSciComp/chunkmirage)'s browser engine (`web/engine`)
+and reaches chunkcast as a new version of the npm package `chunkmirage`.
+
+## Kernels on the GPU
+
+### The options
+
+A kernel is the code that computes one chunk: the `apply(block, ...)` of the code panel.
+Four ways to run one were weighed:
+
+| option | what the LLM or the user writes | where it runs | fits the live loop (edit, run, see, fix) |
+| --- | --- | --- | --- |
+| 1. Pyodide | Python with numpy, scipy, scikit-image | CPU | yes: what chunkcast does now |
+| 2. WGSL | a WebGPU compute shader | GPU | yes: the browser compiles it in well under a second, and its errors name lines |
+| 3. ONNX | PyTorch, exported to an `.onnx` file | GPU | no: the export needs PyTorch, which neither Pyodide nor a static site has |
+| 4. Pyodide + GPU | Python, whose heavy calls run shaders written in advance | GPU and CPU | yes |
+
+ONNX stays the way to run trained models (the engine's `onnxStage`), exported once, not
+written in a conversation.
+
+### Decision: option 4 now, option 2 later
+
+Option 4 first, because:
+
+* The LLM keeps writing Python, which it writes well, and keeps scipy for the steps that
+  have no shader.
+* The shaders are written once, carefully, with tests against scipy, not in each
+  conversation.
+* chunkmirage's server already works this way with CuPy (`chunkmirage.gpu`: `array_module`,
+  `ndimage`, `host`, so one piece of code takes a numpy or a CuPy array). A browser module
+  with the same calls lets one `apply` run in the page and on a server.
+
+Option 2 later, for kernels that no shader written in advance does, and for speed. One
+shader that does all the steps of a kernel copies the chunk to the GPU once and back once,
+needs no Python, and has no copy out of Pyodide's memory:
+
+```
+ option 4:  ↑copy │ gaussian │ step 2 │ ↓copy │ threshold (numpy, CPU)
+ option 2:  ↑copy │ gaussian + step 2 + threshold │ ↓copy
+            ↑copy = CPU to GPU, ↓copy = GPU to CPU
+```
+
+How much faster option 2 is, and whether option 4 is faster than Pyodide alone, is not
+known yet: the first step measures it.
+
+### What option 4 needs
+
+* **An array that stays on the GPU.** `gpu.asarray(block)` copies a block to the GPU once;
+  the calls on it return arrays that stay there; `gpu.host(a)` (or returning it from
+  `apply`) copies it back once. Copying around every call would cost more than most
+  kernels gain.
+* **`apply` that can wait for the GPU** (**engine**). The worker calls the Python pipeline
+  synchronously (`py.globals.get("compute")(...)` in `web/engine/src/pyworker.ts`), and a GPU
+  result comes back asynchronously (`GPUBuffer.mapAsync`). Two ways: Pyodide's JSPI
+  (`pyodide.ffi.run_sync`, which needs a browser with JavaScript Promise Integration), or
+  the worker calling the pipeline as a coroutine (`async def apply`, awaited). To be chosen
+  in step 2.
+* **A GPU device per worker.** Each Pyodide worker opens its own `GPUDevice`; the workers
+  share one GPU, so each needs a share of its memory.
+* **The same calls without a GPU.** Without WebGPU, `gpu.asarray` returns the numpy array and
+  `gpu.ndimage` is `scipy.ndimage`, so code written for the GPU runs on every browser, on the
+  CPU.
+* **A first set of shaders**, chosen from what the measurement and the demos need (a
+  Gaussian filter first), each with a test against scipy on seeded data.
+
+### Option 2, later
+
+A `wgsl` op in the engine (**engine**), beside the `python` op, with the same `#halo`,
+`#output` and `#uicontrol` lines: it is computed at every level, and a share link carries it
+as it carries Python. Running kernels is the engine's work, as for every other op.
+
+(A stage of chunkcast's own, through `Engine.serveStages`, needs no engine change, but a
+staged view has one resolution level until the engine downsamples staged views, and it puts
+computation in the viewer.)
+
+chunkcast's side: the editor gets a WGSL mode, the chat gets the shader's bindings in its
+instructions, and compile errors (`GPUShaderModule.getCompilationInfo`, by line) go back to
+the chat as Python's errors do now.
+
+## Build order
+
+1. **Measure** (chunkcast). On the same chunk: (a) Pyodide alone, `scipy.ndimage`; (b)
+   option 4, Pyodide with a shader written in advance, its copies counted; (c) option 2,
+   one WGSL shader from JavaScript. Time per chunk, split into copies and compute. If (b)
+   does not beat (a) for heavy kernels, the plan is reconsidered before step 2. The run, its
+   data and its figures are agreed before it starts.
+2. **`apply` that waits for the GPU** (**engine**): JSPI or a coroutine, with tests.
+3. **The browser GPU module** (**engine**): `asarray`, `host`, the first shaders under
+   `ndimage`, the CPU fallback, tests against scipy.
+4. **chunkcast uses it**: the chat's instructions list the GPU calls; the code panel shows
+   where each step ran (GPU or CPU) and its time.
+5. **Parameter forms from the schema** (chunkcast): a form for each card's parameters, from
+   `chunkmirage/schema.json`, which chunkcast already imports.
+6. **Option 2**: the `wgsl` op (**engine**), then its editor mode and chat instructions
+   (chunkcast).
+
+Not in this order yet: the LLM seeing a screenshot of the viewer with each message (the
+[roadmap](roadmap.md#2-integration-with-llms), goal 2). It stays on the roadmap and is
+planned later.
+
+## Open questions
+
+* JSPI or a coroutine for step 2, and which browsers that leaves.
+* How the GPU module is tested in CI: Node has no WebGPU, so CI covers the CPU fallback,
+  and the shaders need a browser with a GPU.
+* The module's name and calls: as CuPy's (`asarray`, `cupyx.scipy.ndimage`), so code
+  written for a server runs here unchanged, or as `chunkmirage.gpu`'s.

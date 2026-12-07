@@ -3,7 +3,8 @@
 A viewer for chunked volumes that are computed in the browser as you look at them. It has
 a gallery of demos, pages for pipelines, maps, registration, stitching and tracking, and a
 code panel with an AI chat that writes the Python each chunk runs. Its goals, and what
-remains of each, are in the [roadmap](docs/roadmap.md).
+remains of each, are in the [roadmap](docs/roadmap.md); the decisions and the order of the
+work are in the [design notes](docs/design.md).
 
 chunkcast is built on [chunkmirage](https://github.com/JaneliaSciComp/chunkmirage)'s browser
 engine, the npm package `chunkmirage`. The engine runs chunkmirage's pipelines in the page

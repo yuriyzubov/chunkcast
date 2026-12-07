@@ -2,7 +2,8 @@
 
 chunkcast is a standalone viewer for volumes computed while you look at them, with
 chunkmirage's browser engine (the npm package `chunkmirage`) as its backend. These are its
-goals. Each says what works now and what remains. Items move out of this page, into the
+goals. Each says what works now and what remains; the order of the work is in the
+[design notes](design.md#build-order). Items move out of this page, into the
 README or the docs, when they land; this page must not describe shipped features as future
 work.
 
@@ -18,15 +19,15 @@ and reaches chunkcast as a new version of the npm package.
 models through ONNX Runtime Web on WebGPU. The Python that the code panel runs, the user's
 own kernel, runs in Pyodide on the CPU.
 
-What remains:
+What remains (the options and the order are in the [design notes](design.md#kernels-on-the-gpu)):
 
-* **engine** User code on the GPU: array functions exported to ONNX, run as a stage of a
-  view on WebGPU.
-* **engine** The pointwise and filter ops as WebGPU compute shaders, each with a parity
-  test against Python.
-* Kernels written in WGSL, by the user or by the model, as an option beside Python. Not
-  planned in the engine yet: its design notes give WGSL as a later option, and note that
-  it has no scipy of its own.
+* A measurement: Pyodide alone, Pyodide with a shader written in advance, and one WGSL
+  shader, on the same chunk.
+* **engine** `apply` that can wait for the GPU.
+* **engine** A browser GPU module for Python: arrays that stay on the GPU, filters as WebGPU
+  shaders written in advance, and the same calls on the CPU without WebGPU.
+* **engine** Kernels written in WGSL, by the user or by the model, as a `wgsl` op beside the
+  `python` op.
 
 ## 2. Integration with LLMs
 
@@ -39,8 +40,9 @@ memory for the visit, and goes only to the provider picked.
 
 What remains:
 
-* A model in the loop: the model sees a screenshot of the viewer, changes the code or the
-  sliders, and looks again.
+* A model in the loop: each message carries a screenshot of the viewer, so the model sees
+  what its code made, changes the code or the sliders, and looks again. Not in the build
+  order yet.
 * The model writes GPU kernels (see 1), not only Python.
 
 ## 3. Viewer of the compute on the fly
@@ -62,8 +64,9 @@ the parameters of its ops.
 
 What remains:
 
-* **engine** Cards built from the schema: a form for each card's parameters, made from
-  chunkmirage's JSON Schema, so a visitor edits the whole pipeline, not only the Python.
+* Cards built from the schema: a form for each card's parameters, made from chunkmirage's
+  JSON Schema (`chunkmirage/schema.json`, which chunkcast already imports), so a visitor
+  edits the whole pipeline, not only the Python.
 
 ## 5. A code editor panel
 

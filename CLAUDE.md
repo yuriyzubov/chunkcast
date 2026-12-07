@@ -18,6 +18,7 @@ update the matching page in the same commit:
 
 - planned feature → `docs/roadmap.md`, under the goal it serves, with what works now and
   what remains; engine work marked **engine**.
+- design decision or change to the build order → `docs/design.md`.
 - shipped roadmap item → remove it from `docs/roadmap.md` and document it where it landed
   (`README.md`, or a page under `docs/` once there are more than a few).
 - Prefer updating an existing page over adding a new one. Keep `README.md` short and
