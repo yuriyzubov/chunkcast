@@ -10,7 +10,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",
@@ -24,6 +25,7 @@
     "ol": "10.10.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/node": "22.20.4",
     "@webgpu/types": "0.1.74",
     "typescript": "7.0.2",

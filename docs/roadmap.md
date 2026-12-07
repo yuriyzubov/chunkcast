@@ -76,3 +76,15 @@ and Ctrl+/ (⌘/ on a Mac) to comment lines out and in. A change runs a moment a
 made. What the code prints shows under it, by level and chunk.
 
 What remains: an editor for GPU kernels, once 1 gives them a language.
+
+## Tests in a browser
+
+**Now: written, not run yet.** `e2e/` holds Playwright tests of the pages in headless
+Chromium: a demo's Python computes its chunks, and a link's Python waits for JavaScript with
+`run_sync`. They come from chunkmirage's viewer, whose engine tests stay in chunkmirage.
+
+What remains:
+
+* Run them, in CI too, once chunkcast installs the engine: from the packed engine attached
+  to a chunkmirage release.
+* Tests of the code panel's editor and of the chat.
