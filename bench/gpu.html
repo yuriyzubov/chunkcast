@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>chunkcast bench: one chunk, CPU and GPU</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 2em; max-width: 60em; background: #0e1014; color: #d4d4d4; }
+    button { font: inherit; padding: .4em 1.2em; }
+    pre { background: #161a21; padding: 1em; border-radius: 6px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>One chunk through a Gaussian filter: CPU and GPU</h1>
+  <p>Step 1 of chunkcast's design notes. A 128³ float32 chunk with its halo goes through
+    scipy in Pyodide (a), Python in Pyodide calling a WebGPU shader (b), and the shader alone (c),
+    for sigma 0.5 to 16. It takes a few minutes; keep this tab in front. The results are saved
+    to <code>bench/out/step1.json</code> on the machine that runs the server.</p>
+  <p><button id="run">Run</button></p>
+  <pre id="log"></pre>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

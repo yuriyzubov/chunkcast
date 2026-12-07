@@ -1,0 +1,16 @@
+{
+  "name": "chunkcast-bench",
+  "private": true,
+  "type": "module",
+  "description": "Step 1 of docs/design.md: one chunk through a Gaussian filter in Pyodide, in Pyodide with a WebGPU shader, and in a WebGPU shader alone",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.4",
+    "@webgpu/types": "0.1.74",
+    "typescript": "7.0.2",
+    "vite": "8.3.1"
+  }
+}
