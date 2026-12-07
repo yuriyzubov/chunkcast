@@ -50,7 +50,7 @@ for kernels that no shader does, not for speed.
 
 ### What option 4 needs
 
-* **An array that stays on the GPU.** `gpu.asarray(block)` copies a block to the GPU once;
+* **An array that stays on the GPU.** `gpu.to_device(block)` copies a block to the GPU once;
   the calls on it return arrays that stay there; `gpu.host(a)` (or returning it from
   `apply`) copies it back once. Copying around every call would cost more than most
   kernels gain.
@@ -67,7 +67,7 @@ for kernels that no shader does, not for speed.
   The check before the decision is in [Step 2: the JSPI check](#step-2-the-jspi-check).
 * **A GPU device per worker.** Each Pyodide worker opens its own `GPUDevice`; the workers
   share one GPU, so each needs a share of its memory.
-* **The same calls without a GPU.** Without WebGPU, `gpu.asarray` returns the numpy array and
+* **The same calls without a GPU.** Without WebGPU, `gpu.to_device` returns the numpy array and
   `gpu.ndimage` is `scipy.ndimage`, so code written for the GPU runs on every browser, on the
   CPU.
 * **A first set of shaders**, chosen from what the measurement and the demos need (a
@@ -95,7 +95,7 @@ the chat as Python's errors do now.
    does not beat (a) for heavy kernels, the plan is reconsidered before step 2. The run, its
    data and its figures are agreed before it starts.
 2. **`apply` that waits for the GPU** (**engine**): JSPI, with a test in Node.
-3. **The browser GPU module** (**engine**): `asarray`, `host`, the first shaders under
+3. **The browser GPU module** (**engine**): `to_device`, `host`, the first shaders under
    `ndimage`, the CPU fallback, tests against scipy.
 4. **chunkcast uses it**: the chat's instructions list the GPU calls; the code panel shows
    where each step ran (GPU or CPU) and its time.
@@ -130,9 +130,24 @@ option b's Python waiting for the GPU with `run_sync` (JSPI) or with `await`. `r
 works, agrees with scipy, and costs the same: the medians differ by less than 1 ms, both
 ways, within the spread of the runs. So JSPI was chosen.
 
+### Step 3: the browser GPU module
+
+Decided 2026-12-07:
+
+* **The names are `chunkmirage.gpu`'s**, the module a server's CuPy code already uses:
+  `gpu.to_device(block)`, `gpu.ndimage(a)` and `gpu.host(a)`. One `apply` then runs on
+  WebGPU in the page, on CuPy on a server, and on numpy elsewhere. The call is `to_device`,
+  not `device`, because `gpu.device()` already names the server's CUDA device. The arrays are
+  float32, as the shaders are.
+* **CI tests the shaders without a GPU.** Headless Chromium has a WebGPU adapter in
+  software (SwiftShader, with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader`),
+  so the engine's browser tests compare each shader with scipy, for every edge mode, in CI.
+  A real GPU is needed only to measure speed.
+* **The first shaders are the separable filters**: `correlate1d`, `gaussian_filter1d`,
+  `gaussian_filter` (order 0), `uniform_filter1d` and `uniform_filter`, all one 1-D
+  correlation along an axis.
+
 ## Open questions
 
-* How the GPU module is tested in CI: Node has no WebGPU, so CI covers the CPU fallback,
-  and the shaders need a browser with a GPU.
-* The module's name and calls: as CuPy's (`asarray`, `cupyx.scipy.ndimage`), so code
-  written for a server runs here unchanged, or as `chunkmirage.gpu`'s.
+* Each Pyodide worker opens its own `GPUDevice`, and nothing yet divides the GPU's memory
+  between them.
