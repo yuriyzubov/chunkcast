@@ -56,10 +56,15 @@ for kernels that no shader does, not for speed.
   kernels gain.
 * **`apply` that can wait for the GPU** (**engine**). The worker calls the Python pipeline
   synchronously (`py.globals.get("compute")(...)` in `web/engine/src/pyworker.ts`), and a GPU
-  result comes back asynchronously (`GPUBuffer.mapAsync`). Two ways: Pyodide's JSPI
-  (`pyodide.ffi.run_sync`, which needs a browser with JavaScript Promise Integration), or
-  the worker calling the pipeline as a coroutine (`async def apply`, awaited). To be chosen
-  in step 2.
+  result comes back asynchronously (`GPUBuffer.mapAsync`). Decided: Pyodide's JSPI
+  (JavaScript Promise Integration). The worker calls the pipeline with `callPromising`, and
+  the GPU module waits with `pyodide.ffi.run_sync`, so `apply`, `fused.py`, the `python` op
+  and the server stay synchronous, and code written for the GPU reads as CuPy code does.
+  The other way, a coroutine (`async def apply`, each GPU call awaited), would change
+  `fused.py`, the op and the server, and put an `await` before every GPU call. JSPI is in
+  Chrome and Edge 137, Firefox 153 and Safari 27; without it the GPU calls run on the CPU.
+  Pyodide 0.28 marks `callPromising` experimental: the engine's test of it catches a change.
+  The check before the decision is in [Step 2: the JSPI check](#step-2-the-jspi-check).
 * **A GPU device per worker.** Each Pyodide worker opens its own `GPUDevice`; the workers
   share one GPU, so each needs a share of its memory.
 * **The same calls without a GPU.** Without WebGPU, `gpu.asarray` returns the numpy array and
@@ -89,7 +94,7 @@ the chat as Python's errors do now.
    one WGSL shader from JavaScript. Time per chunk, split into copies and compute. If (b)
    does not beat (a) for heavy kernels, the plan is reconsidered before step 2. The run, its
    data and its figures are agreed before it starts.
-2. **`apply` that waits for the GPU** (**engine**): JSPI or a coroutine, with tests.
+2. **`apply` that waits for the GPU** (**engine**): JSPI, with a test in Node.
 3. **The browser GPU module** (**engine**): `asarray`, `host`, the first shaders under
    `ndimage`, the CPU fallback, tests against scipy.
 4. **chunkcast uses it**: the chat's instructions list the GPU calls; the code panel shows
@@ -118,9 +123,15 @@ GPU's results agree with scipy to within 5e-7.
 
 One GPU only, a kernel of one step, and the time to read and decode a chunk not counted.
 
+### Step 2: the JSPI check
+
+Done 2026-12-07, the same browser and GPU ([results](../bench/out/RESULTS.md#step-2-check-run_sync-jspi-against-await)):
+option b's Python waiting for the GPU with `run_sync` (JSPI) or with `await`. `run_sync`
+works, agrees with scipy, and costs the same: the medians differ by less than 1 ms, both
+ways, within the spread of the runs. So JSPI was chosen.
+
 ## Open questions
 
-* JSPI or a coroutine for step 2, and which browsers that leaves.
 * How the GPU module is tested in CI: Node has no WebGPU, so CI covers the CPU fallback,
   and the shaders need a browser with a GPU.
 * The module's name and calls: as CuPy's (`asarray`, `cupyx.scipy.ndimage`), so code
