@@ -159,6 +159,8 @@ Decided 2026-12-14:
 * **Each message says whether the browser has a GPU**: WebGPU with an adapter, and JSPI. The
   page checks this once, as the workers do. The model writes the same GPU calls either way,
   because they run on the CPU without WebGPU.
+* **The example in the instructions runs in the browser tests**, on WebGPU with SwiftShader
+  and on the CPU.
 
 ## Open questions
 
