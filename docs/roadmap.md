@@ -41,10 +41,11 @@ What remains (the options and the order are in the [design notes](design.md#kern
 **Now: done for the code panel.** The chat (`src/chat.ts`, [Deep
 Chat](https://deepchat.dev)) asks a model the visitor picks for the Python of one layer,
 with the visitor's own key (Claude, OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq, or
-Ollama with no key). Each message carries the layer's axes, shape, dtype and chunks, and the
-code with its error or output. The model's instructions (`src/prompt.ts`) include the GPU
-calls (see 1). The code of the reply goes into the editor and runs. The key stays in the
-page's memory for the visit, and goes only to the provider picked.
+Ollama with no key). Each message carries the layer's axes, shape, dtype and chunks, whether
+the browser has a GPU, and the code with its error or output. The model's instructions
+(`src/prompt.ts`) include the GPU calls (see 1). The code of the reply goes into the editor
+and runs. The key stays in the page's memory for the visit, and goes only to the provider
+picked.
 
 What remains:
 

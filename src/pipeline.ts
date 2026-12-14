@@ -10,6 +10,14 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 const engine = new Engine(showCounts);
 
+/** Whether `gpu.to_device` puts a block on the GPU in this browser (WebGPU with an adapter,
+ * and JSPI for apply to wait for it), as the chat tells its model; null until known. */
+let gpuHere: boolean | null = null;
+void (async () => {
+  const gpu = "Suspending" in WebAssembly ? navigator.gpu : undefined;
+  gpuHere = Boolean(await gpu?.requestAdapter().catch(() => null));
+})();
+
 function status(text: string) { $("state").textContent = text; }
 /** The served view whose chunk failed last, if one did (read afresh: a worker sets it). */
 function failedView(): string | null { return engine.failure?.view ?? null; }
@@ -399,6 +407,9 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       `Axes ${src.axes.map((a) => a.name).join(", ")}; full resolution ${l0.shape.join(" x ")} voxels of ${l0.voxel.map((v) => +v.toPrecision(4)).join(" x ")} ${src.axes.at(-1)!.unit};`
         + ` ${src.levels.length} levels: ${src.levels.map((l) => l.shape.join(" x ")).join(", ")}.`,
       `Chunks: ${chunk.join(" x ")} voxels${whole ? " (at full resolution the layer is one chunk)" : ""}.`,
+      gpuHere === null ? ""
+        : gpuHere ? "GPU: this browser has WebGPU, so gpu.to_device puts the block on the GPU."
+        : "GPU: none in this browser (no WebGPU, or no JSPI): gpu.to_device gives numpy, and the same code runs on the CPU.",
       op ? `The code now${pending[view] ? " (from a link, shown but not run yet)" : ""}:\n\`\`\`python\n${String(op.code).trimEnd()}\n\`\`\`` : "No code yet: the layer shows its data as is.",
       op?.params ? `Its sliders: ${Object.entries(op.params as object).map(([k, v]) => `${k}=${v}`).join(", ")}.` : "",
       shown("code-error") ? `It fails: ${shown("code-error")}` : "",

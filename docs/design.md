@@ -156,6 +156,9 @@ Decided 2026-12-14:
   A test in Node then compares the GPU calls they name with the engine installed: the
   filters of `chunkmirage_contrib.webgpu`, and `to_device`, `ndimage` and `host`. An engine
   with other filters fails the test until the instructions name them.
+* **Each message says whether the browser has a GPU**: WebGPU with an adapter, and JSPI. The
+  page checks this once, as the workers do. The model writes the same GPU calls either way,
+  because they run on the CPU without WebGPU.
 
 ## Open questions
 
