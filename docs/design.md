@@ -162,6 +162,17 @@ Decided 2026-12-14:
 * **The example in the instructions runs in the browser tests**, on WebGPU with SwiftShader
   and on the CPU.
 
+### Step 4b: where each chunk ran, and its time
+
+Decided 2026-12-14:
+
+* **The engine measures, chunkcast shows.** A chunk is computed in an engine worker, so only
+  the engine knows its Python's time and whether it used the GPU: `Engine.timings`
+  (chunkmirage pull request #85). The worker measures inside its own turn, so a chunk's wait
+  behind another one is not counted.
+* **One line per level, with medians.** A view's first chunk also loads what its code
+  imports (scipy, say), so a mean would be wrong for many chunks after it. The read time is
+  left out for a source the page computes, which reads nothing.
 ## Open questions
 
 * Each Pyodide worker opens its own `GPUDevice`, and nothing yet divides the GPU's memory
