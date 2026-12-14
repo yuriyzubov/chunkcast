@@ -419,6 +419,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       op?.params ? `Its sliders: ${Object.entries(op.params as object).map(([k, v]) => `${k}=${v}`).join(", ")}.` : "",
       shown("code-error") ? `It fails: ${shown("code-error")}` : "",
       shown("code-output") ? `It printed:\n${shown("code-output")}` : "",
+      shown("code-timing") ? `Its chunks so far, per level (medians):\n${shown("code-timing")}` : "",
     ].filter(Boolean).join("\n");
   };
   const put = (code: string) => {

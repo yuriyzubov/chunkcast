@@ -173,6 +173,9 @@ Decided 2026-12-14:
 * **One line per level, with medians.** A view's first chunk also loads what its code
   imports (scipy, say), so a mean would be wrong for many chunks after it. The read time is
   left out for a source the page computes, which reads nothing.
+* **The chat gets the same lines**, so the model can say whether the code or the network is
+  the slow part.
+
 ## Open questions
 
 * Each Pyodide worker opens its own `GPUDevice`, and nothing yet divides the GPU's memory
