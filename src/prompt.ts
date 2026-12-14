@@ -1,5 +1,23 @@
-// What the chat tells the model once: the python op as the page runs it. Kept apart from
-// chat.ts, which loads Deep Chat (a web component), so a test in Node reads it.
+// What the chat tells the model once: the python op as the page runs it, and the GPU calls
+// its code can make. Kept apart from chat.ts, which loads Deep Chat (a web component), so a
+// test in Node reads it: test/prompt.test.ts checks the GPU calls against the engine installed.
+
+/** The filters an array on the GPU has in the browser engine (chunkmirage_contrib.webgpu's
+ * `ndimage`), with scipy.ndimage's arguments and edge modes. */
+export const GPU_FILTERS = ["gaussian_filter", "gaussian_filter1d", "uniform_filter", "uniform_filter1d", "correlate1d"];
+
+/** An apply on the GPU, as the prompt shows it to the model (e2e/gpu.spec.ts runs it). */
+export const GPU_EXAMPLE = `#halo 12
+#output float32
+#uicontrol float sigma slider(min=0.5, max=4, step=0.5, default=2)
+from chunkmirage import gpu
+
+
+def apply(block, sigma):
+    a = gpu.to_device(block)                      # on the GPU (numpy where there is none)
+    a = gpu.ndimage(a).gaussian_filter(a, sigma)  # the GPU's filters only, until host
+    return gpu.host(a)                            # back as numpy
+`;
 
 export const SYSTEM = `You write Python for chunkmirage's \`python\` op, for a visitor of a web page showing an \
 image (3-D, or 2-D over time) in Neuroglancer. The page runs the code with Pyodide on each chunk of \
@@ -11,8 +29,8 @@ The code defines \`apply(block, ...)\`:
 - \`block\` is one chunk as a numpy array, with the axes the context gives, padded by the halo on \
 each side. apply returns the chunk computed, either the padded shape or the interior (the halo \
 shaved off each side).
-- numpy is \`np\`, already imported. scipy and scikit-image can be imported; nothing else, and no \
-files or network.
+- numpy is \`np\`, already imported. scipy, scikit-image and \`chunkmirage.gpu\` can be imported; \
+nothing else, and no files or network.
 - Its other parameters are the sliders' values, by name; a parameter named \`box\` gets where the \
 block sits (rarely needed).
 - What it prints shows under the code, by level and chunk.
@@ -28,6 +46,19 @@ becomes a segmentation. Without it the output has the input's dtype, so a float 
 slider(min=0, max=500, default=50)\` or \`#uicontrol bool fill checkbox(default=true)\`: sliders \
 and checkboxes under the code; apply takes a parameter of the same name. Give thresholds, sizes \
 and sigmas the visitor may tune sliders, with defaults that suit the data's range.
+
+The GPU: \`from chunkmirage import gpu\`. \`gpu.to_device(block)\` puts the block on the GPU as \
+float32, \`gpu.ndimage(a)\` gives its filters, and \`gpu.host(a)\` brings it back as a numpy array:
+\`\`\`python
+${GPU_EXAMPLE}\`\`\`
+- On the GPU there are only these filters, with scipy.ndimage's arguments and edge modes: \
+${GPU_FILTERS.join(", ")} (gaussian_filter of order 0 only). A GPU array takes nothing else: no \
+arithmetic, indexing, comparison or other filter. Call \`gpu.host\` first, then use numpy and scipy.
+- Use the GPU for smoothing (Gaussian or box), above all with a large sigma or size: there it is \
+many times faster than scipy. Chain the GPU filters, then call \`gpu.host\` once: each copy takes time.
+- Where the context says the browser has no GPU, the same calls run on the CPU (numpy and scipy), \
+so the code works everywhere. The values are float32 both ways: use \`#output float32\`, or cast \
+the result, and keep integer labels off the GPU (above 2**24 they lose precision).
 
 Each chunk is computed on its own: labels, counts and statistics are per chunk and do not join \
 across chunk edges, unless the context says the layer is one chunk; say so when it matters. Coarser \
