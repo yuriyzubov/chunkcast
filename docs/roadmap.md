@@ -60,13 +60,20 @@ What remains: nothing for this goal alone. Its speed depends on 1.
 syntax) become sliders and checkboxes under the code: `float` and `int` sliders, `bool`
 checkboxes. `apply` gets each value by its name. The chat tells the model to write them, so
 a new model comes with its own panel. A card's `controls` (`src/cards.ts`) give sliders over
-the parameters of its ops.
+the parameters of its ops. Under them, *All parameters* (closed at first) has a field for
+each parameter of each op of the card's views, made from chunkmirage's JSON Schema
+(`src/fields.ts`): a slider where the schema gives both ends, else a box, a checkbox or a
+choice; an empty box is "none" where the op takes it. A value the schema does not allow is
+marked and changes nothing; one it allows computes the view again, and a card's slider over
+the same parameter follows it.
 
 What remains:
 
-* Cards built from the schema: a form for each card's parameters, made from chunkmirage's
-  JSON Schema (`chunkmirage/schema.json`, which chunkcast already imports), so a visitor
-  edits the whole pipeline, not only the Python.
+* The chat adds controls: each message carries the views' ops and their parameters, and the
+  model can reply with a list of controls (sliders, checkboxes) over them, which the page
+  checks against the schema before it shows them. The model writes no code for the panel.
+* The controls in the share link, as the Python is now.
+* The same fields on the map pages.
 
 ## 5. A code editor panel
 

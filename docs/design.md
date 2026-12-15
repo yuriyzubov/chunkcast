@@ -100,7 +100,8 @@ the chat as Python's errors do now.
 4. **chunkcast uses it**: the chat's instructions list the GPU calls; the code panel shows
    where each step ran (GPU or CPU) and its time.
 5. **Parameter forms from the schema** (chunkcast): a form for each card's parameters, from
-   `chunkmirage/schema.json`, which chunkcast already imports.
+   `chunkmirage/schema.json`, which chunkcast already imports; then the chat adds controls
+   over them, checked against the same schema.
 6. **Option 2**: the `wgsl` op (**engine**), then its editor mode and chat instructions
    (chunkcast).
 
@@ -146,6 +147,21 @@ Decided 2026-12-07:
 * **The first shaders are the separable filters**: `correlate1d`, `gaussian_filter1d`,
   `gaussian_filter` (order 0), `uniform_filter1d` and `uniform_filter`, all one 1-D
   correlation along an axis.
+
+### Step 5: the parameter panel
+
+Decided 2026-12-14:
+
+* **Two sources of controls**: the card's, there from the start, and the chat's, on request.
+  The chat's are a list of controls (a view, an op, a parameter, a label and a range), not
+  code: the page checks each against the schema, and nothing the model writes runs in the
+  page, which holds the visitor's API key.
+* **All parameters, too**: a field for every parameter, made from the schema, closed at
+  first. It works without the chat, which needs a key, and shows what there is to ask for.
+  The code that makes a field from the schema is the code that checks the chat's controls.
+* **Fields follow the schema**: a slider only where it gives both ends (the schema often
+  gives none: a threshold's `low`), an open end one step in; the python op gets none, as the
+  code panel edits it.
 
 ## Open questions
 
