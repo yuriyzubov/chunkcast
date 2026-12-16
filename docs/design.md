@@ -97,8 +97,9 @@ the chat as Python's errors do now.
 2. **`apply` that waits for the GPU** (**engine**): JSPI, with a test in Node.
 3. **The browser GPU module** (**engine**): `to_device`, `host`, the first shaders under
    `ndimage`, the CPU fallback, tests against scipy.
-4. **chunkcast uses it**: the chat's instructions list the GPU calls; the code panel shows
-   where each step ran (GPU or CPU) and its time.
+4. **chunkcast uses it**, in two parts: (a) the chat's instructions list the GPU calls;
+   (b) the code panel shows where each chunk ran (GPU or CPU) and its time, which needs each
+   chunk's time and device from the engine (**engine**).
 5. **Parameter forms from the schema** (chunkcast): a form for each card's parameters, from
    `chunkmirage/schema.json`, which chunkcast already imports; then the chat adds controls
    over them, checked against the same schema.
@@ -147,6 +148,34 @@ Decided 2026-12-07:
 * **The first shaders are the separable filters**: `correlate1d`, `gaussian_filter1d`,
   `gaussian_filter` (order 0), `uniform_filter1d` and `uniform_filter`, all one 1-D
   correlation along an axis.
+
+### Step 4a: the chat and the GPU
+
+Decided 2026-12-14:
+
+* **The instructions live in `src/prompt.ts`**, apart from the chat, which loads Deep Chat.
+  A test in Node then compares the GPU calls they name with the engine installed: the
+  filters of `chunkmirage_contrib.webgpu`, and `to_device`, `ndimage` and `host`. An engine
+  with other filters fails the test until the instructions name them.
+* **Each message says whether the browser has a GPU**: WebGPU with an adapter, and JSPI. The
+  page checks this once, as the workers do. The model writes the same GPU calls either way,
+  because they run on the CPU without WebGPU.
+* **The example in the instructions runs in the browser tests**, on WebGPU with SwiftShader
+  and on the CPU.
+
+### Step 4b: where each chunk ran, and its time
+
+Decided 2026-12-14:
+
+* **The engine measures, chunkcast shows.** A chunk is computed in an engine worker, so only
+  the engine knows its Python's time and whether it used the GPU: `Engine.timings`
+  (chunkmirage pull request #85). The worker measures inside its own turn, so a chunk's wait
+  behind another one is not counted.
+* **One line per level, with medians.** A view's first chunk also loads what its code
+  imports (scipy, say), so a mean would be wrong for many chunks after it. The read time is
+  left out for a source the page computes, which reads nothing.
+* **The chat gets the same lines**, so the model can say whether the code or the network is
+  the slow part.
 
 ### Step 5: the parameter panel
 

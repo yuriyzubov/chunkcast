@@ -3,6 +3,7 @@
 import { CARDS, type CardLayer, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
 import { check, opFields, shown, type Field, type Schema } from "./fields";
+import { timingLines } from "./timing";
 import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage";
 import schema from "chunkmirage/schema.json";
 
@@ -10,6 +11,14 @@ const TO_METRES: Record<string, number> = { nanometer: 1e-9, nm: 1e-9, micromete
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const engine = new Engine(showCounts);
+
+/** Whether `gpu.to_device` puts a block on the GPU in this browser (WebGPU with an adapter,
+ * and JSPI for apply to wait for it), as the chat tells its model; null until known. */
+let gpuHere: boolean | null = null;
+void (async () => {
+  const gpu = "Suspending" in WebAssembly ? navigator.gpu : undefined;
+  gpuHere = Boolean(await gpu?.requestAdapter().catch(() => null));
+})();
 
 function status(text: string) { $("state").textContent = text; }
 /** The served view whose chunk failed last, if one did (read afresh: a worker sets it). */
@@ -28,6 +37,10 @@ function showCounts() {
   $("code-output").hidden = !out.length;
   $("code-output").textContent = out.map((p) => `${p.level ? `level ${p.level}` : "full resolution"}`
     + `${p.at.some(Boolean) ? ` (chunk at ${p.at.join(", ")})` : ""}: ${p.print}`).join("\n");
+  // how its chunks were made: on the GPU or the CPU, and how long reading and Python took
+  const made = now ? timingLines(engine.timings, now) : [];
+  $("code-timing").hidden = !made.length;
+  $("code-timing").textContent = made.join("\n");
 }
 
 function shader(l: CardLayer, range: [number, number]): string {
@@ -481,10 +494,14 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       `Axes ${src.axes.map((a) => a.name).join(", ")}; full resolution ${l0.shape.join(" x ")} voxels of ${l0.voxel.map((v) => +v.toPrecision(4)).join(" x ")} ${src.axes.at(-1)!.unit};`
         + ` ${src.levels.length} levels: ${src.levels.map((l) => l.shape.join(" x ")).join(", ")}.`,
       `Chunks: ${chunk.join(" x ")} voxels${whole ? " (at full resolution the layer is one chunk)" : ""}.`,
+      gpuHere === null ? ""
+        : gpuHere ? "GPU: this browser has WebGPU, so gpu.to_device puts the block on the GPU."
+        : "GPU: none in this browser (no WebGPU, or no JSPI): gpu.to_device gives numpy, and the same code runs on the CPU.",
       op ? `The code now${pending[view] ? " (from a link, shown but not run yet)" : ""}:\n\`\`\`python\n${String(op.code).trimEnd()}\n\`\`\`` : "No code yet: the layer shows its data as is.",
       op?.params ? `Its sliders: ${Object.entries(op.params as object).map(([k, v]) => `${k}=${v}`).join(", ")}.` : "",
       shown("code-error") ? `It fails: ${shown("code-error")}` : "",
       shown("code-output") ? `It printed:\n${shown("code-output")}` : "",
+      shown("code-timing") ? `Its chunks so far, per level (medians):\n${shown("code-timing")}` : "",
     ].filter(Boolean).join("\n");
   };
   const put = (code: string) => {

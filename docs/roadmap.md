@@ -14,36 +14,46 @@ and reaches chunkcast as a new version of the npm package.
 
 ## 1. Kernels on the GPU
 
-**Now: partly.** The GPU runs fixed engine code only: the deformable registration solver
-(WebGPU compute shaders, `chunkmirage/registration`, used by `register.html`) and ONNX
-models through ONNX Runtime Web on WebGPU. The Python that the code panel runs, the user's
-own kernel, runs in Pyodide on the CPU.
+**Now: partly.** The GPU runs the deformable registration solver (WebGPU compute shaders,
+`chunkmirage/registration`, used by `register.html`), ONNX models through ONNX Runtime Web on
+WebGPU, and the code panel's Python through chunkmirage's GPU module:
+
+```python
+a = gpu.to_device(block)                      # the chunk on the GPU, as float32
+a = gpu.ndimage(a).gaussian_filter(a, sigma)  # a filter as a WebGPU shader
+return gpu.host(a)                            # back as numpy
+```
+
+The GPU has the separable filters only: `gaussian_filter` (order 0), `gaussian_filter1d`,
+`uniform_filter`, `uniform_filter1d` and `correlate1d`. Where the browser has no WebGPU, the
+same calls run on the CPU with numpy and scipy. Under the code, one line per level says where
+the chunks' Python ran (GPU or CPU), and the medians of the time to read a chunk's input and of
+its Python's time (`src/timing.ts`, from the engine's `Engine.timings`). Both need a
+chunkmirage newer than 0.1.0a8: until its release, chunkcast runs on an engine packed from
+chunkmirage's main, and for the times from chunkmirage's open pull request #85.
 
 What remains (the options and the order are in the [design notes](design.md#kernels-on-the-gpu)):
 
-* A measurement: Pyodide alone, Pyodide with a shader written in advance, and one WGSL
-  shader, on the same chunk.
-* **engine** `apply` that can wait for the GPU.
-* **engine** A browser GPU module for Python: arrays that stay on the GPU, filters as WebGPU
-  shaders written in advance, and the same calls on the CPU without WebGPU.
 * **engine** Kernels written in WGSL, by the user or by the model, as a `wgsl` op beside the
   `python` op.
 
 ## 2. Integration with LLMs
 
-**Now: done for the code panel.** The chat (`src/chat.ts`, [Deep Chat](https://deepchat.dev))
-asks a model the visitor picks for the Python of one layer, with the visitor's own key
-(Claude, OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq, or Ollama with no key). Each
-message carries the layer's axes, shape, dtype and chunks, and the code with its error or
-output. The code of the reply goes into the editor and runs. The key stays in the page's
-memory for the visit, and goes only to the provider picked.
+**Now: done for the code panel.** The chat (`src/chat.ts`, [Deep
+Chat](https://deepchat.dev)) asks a model the visitor picks for the Python of one layer,
+with the visitor's own key (Claude, OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq, or
+Ollama with no key). Each message carries the layer's axes, shape, dtype and chunks, whether
+the browser has a GPU, and the code with its error, output and chunk times. The model's instructions
+(`src/prompt.ts`) include the GPU calls (see 1). The code of the reply goes into the editor
+and runs. The key stays in the page's memory for the visit, and goes only to the provider
+picked.
 
 What remains:
 
 * A model in the loop: each message carries a screenshot of the viewer, so the model sees
   what its code made, changes the code or the sliders, and looks again. Not in the build
   order yet.
-* The model writes GPU kernels (see 1), not only Python.
+* The model writes WGSL kernels, once the `wgsl` op exists (see 1).
 
 ## 3. Viewer of the compute on the fly
 
@@ -80,15 +90,17 @@ What remains:
 **Now: done.** The code panel (`src/editor.ts`, CodeMirror) shows the Python the model
 wrote, and the user can change it by hand: Python highlighting, line numbers, indenting,
 and Ctrl+/ (⌘/ on a Mac) to comment lines out and in. A change runs a moment after it is
-made. What the code prints shows under it, by level and chunk.
+made. What the code prints shows under it, by level and chunk, and then how its chunks were
+made, by level: on the GPU or the CPU, and how long reading and Python took.
 
 What remains: an editor for GPU kernels, once 1 gives them a language.
 
 ## Tests in a browser
 
 **Now: run in CI.** `e2e/` holds Playwright tests of the pages in headless Chromium
-(`npm run e2e`): a demo's Python computes its chunks, and a link's Python waits for
-JavaScript with `run_sync`. They come from chunkmirage's viewer, whose engine tests stay in
-chunkmirage.
+(`npm run e2e`): a demo's Python computes its chunks, a link's Python waits for JavaScript
+with `run_sync`, and the chat's GPU example computes its chunks, on WebGPU in the project
+`webgpu` (SwiftShader, a WebGPU adapter in software) and on the CPU in the project
+`chromium`. They come from chunkmirage's viewer, whose engine tests stay in chunkmirage.
 
 What remains: tests of the code panel's editor and of the chat.
