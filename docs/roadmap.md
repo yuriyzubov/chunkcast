@@ -90,14 +90,10 @@ What remains: an editor for GPU kernels, once 1 gives them a language.
 
 ## Tests in a browser
 
-**Now: run locally, not in CI.** `e2e/` holds Playwright tests of the pages in headless
-Chromium: a demo's Python computes its chunks, a link's Python waits for JavaScript with
-`run_sync`, and the chat's GPU example computes its chunks, on WebGPU in the project `webgpu`
-(SwiftShader, a WebGPU adapter in software) and on the CPU in the project `chromium`. They
-pass on an engine packed from chunkmirage's main.
+**Now: run in CI.** `e2e/` holds Playwright tests of the pages in headless Chromium
+(`npm run e2e`): a demo's Python computes its chunks, a link's Python waits for JavaScript
+with `run_sync`, and the chat's GPU example computes its chunks, on WebGPU in the project
+`webgpu` (SwiftShader, a WebGPU adapter in software) and on the CPU in the project
+`chromium`. They come from chunkmirage's viewer, whose engine tests stay in chunkmirage.
 
-What remains:
-
-* Run them, in CI too, once chunkcast installs the engine: from the packed engine attached
-  to a chunkmirage release.
-* Tests of the code panel's editor and of the chat.
+What remains: tests of the code panel's editor and of the chat.

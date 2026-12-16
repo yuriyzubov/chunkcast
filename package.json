@@ -20,7 +20,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
     "@lezer/highlight": "1.2.5",
-    "chunkmirage": "0.1.0-alpha.7",
+    "chunkmirage": "https://github.com/JaneliaSciComp/chunkmirage/releases/download/v0.1.0a9/chunkmirage-0.1.0-alpha.9.tgz",
     "deep-chat": "2.5.1",
     "ol": "10.10.0"
   },
