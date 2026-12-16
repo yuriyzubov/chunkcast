@@ -48,7 +48,7 @@
   body.coding { grid-template-columns: minmax(360px, 560px) 1fr; }
   #code-text { width: 100%; min-height: 16em; resize: vertical; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 4; white-space: pre; }
   #code-error { color: #ff8a80; border-color: #5a2a2a; }
-  #code-output { color: var(--muted); }
+  #code-output, #code-timing { color: var(--muted); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .trust { padding: 8px; border: 1px solid #6b5a1e; border-radius: 6px; color: #f3d77a; }
   #ask summary { cursor: pointer; color: var(--accent); }
@@ -84,6 +84,7 @@
       <textarea id="code-text" spellcheck="false" aria-label="Python"></textarea>
       <pre id="code-error" hidden></pre>
       <pre id="code-output" hidden title="What the code printed"></pre>
+      <pre id="code-timing" hidden title="How the chunks were made, per level: where the Python ran, and the medians of the time to read a chunk's input and of its Python's time"></pre>
       <div class="controls" id="code-sliders"></div>
       <div class="row"><button id="code-share" type="button">Copy link</button><button id="code-plugin" type="button">Copy as plugin</button><button id="code-remove" type="button">Remove</button></div>
     </div>

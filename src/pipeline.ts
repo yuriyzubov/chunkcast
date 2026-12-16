@@ -2,6 +2,7 @@
 // the browser engine (engine.ts) as OME-Zarr, and shown in Neuroglancer.
 import { CARDS, type CardLayer, type OpControl, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
+import { timingLines } from "./timing";
 import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage";
 import schema from "chunkmirage/schema.json";
 
@@ -35,6 +36,10 @@ function showCounts() {
   $("code-output").hidden = !out.length;
   $("code-output").textContent = out.map((p) => `${p.level ? `level ${p.level}` : "full resolution"}`
     + `${p.at.some(Boolean) ? ` (chunk at ${p.at.join(", ")})` : ""}: ${p.print}`).join("\n");
+  // how its chunks were made: on the GPU or the CPU, and how long reading and Python took
+  const made = now ? timingLines(engine.timings, now) : [];
+  $("code-timing").hidden = !made.length;
+  $("code-timing").textContent = made.join("\n");
 }
 
 function shader(l: CardLayer, range: [number, number]): string {
@@ -414,6 +419,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       op?.params ? `Its sliders: ${Object.entries(op.params as object).map(([k, v]) => `${k}=${v}`).join(", ")}.` : "",
       shown("code-error") ? `It fails: ${shown("code-error")}` : "",
       shown("code-output") ? `It printed:\n${shown("code-output")}` : "",
+      shown("code-timing") ? `Its chunks so far, per level (medians):\n${shown("code-timing")}` : "",
     ].filter(Boolean).join("\n");
   };
   const put = (code: string) => {

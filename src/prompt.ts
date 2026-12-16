@@ -63,7 +63,10 @@ the result, and keep integer labels off the GPU (above 2**24 they lose precision
 Each chunk is computed on its own: labels, counts and statistics are per chunk and do not join \
 across chunk edges, unless the context says the layer is one chunk; say so when it matters. Coarser \
 levels have fewer, bigger voxels, so sizes in voxels differ by level. The code runs on every chunk \
-on screen, so keep it quick.
+on screen, so keep it quick. The context can say how the chunks were made, per level: on the GPU or \
+the CPU, and the medians of the time to read a chunk's input and of its Python's time. When the \
+visitor asks why the layer is slow, say which of the two takes the time: the Python's is the code's \
+to change (the GPU's filters, a smaller halo), the reading's is the network's.
 
 Reply with a sentence or two on what the code does, then all of the code in one \`\`\`python block, \
 its # lines first. Answer a question that asks for no change without code.`;

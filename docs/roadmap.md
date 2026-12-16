@@ -26,13 +26,14 @@ return gpu.host(a)                            # back as numpy
 
 The GPU has the separable filters only: `gaussian_filter` (order 0), `gaussian_filter1d`,
 `uniform_filter`, `uniform_filter1d` and `correlate1d`. Where the browser has no WebGPU, the
-same calls run on the CPU with numpy and scipy. The module needs a chunkmirage newer than
-0.1.0a8: until its release, chunkcast runs on an engine packed from chunkmirage's main.
+same calls run on the CPU with numpy and scipy. Under the code, one line per level says where
+the chunks' Python ran (GPU or CPU), and the medians of the time to read a chunk's input and of
+its Python's time (`src/timing.ts`, from the engine's `Engine.timings`). Both need a
+chunkmirage newer than 0.1.0a8: until its release, chunkcast runs on an engine packed from
+chunkmirage's main, and for the times from chunkmirage's open pull request #85.
 
 What remains (the options and the order are in the [design notes](design.md#kernels-on-the-gpu)):
 
-* The code panel shows where each chunk ran (GPU or CPU) and how long it took. **engine**:
-  each chunk's time and device, reported to the page.
 * **engine** Kernels written in WGSL, by the user or by the model, as a `wgsl` op beside the
   `python` op.
 
@@ -42,7 +43,7 @@ What remains (the options and the order are in the [design notes](design.md#kern
 Chat](https://deepchat.dev)) asks a model the visitor picks for the Python of one layer,
 with the visitor's own key (Claude, OpenAI, Gemini, OpenRouter, Mistral, DeepSeek, Groq, or
 Ollama with no key). Each message carries the layer's axes, shape, dtype and chunks, whether
-the browser has a GPU, and the code with its error or output. The model's instructions
+the browser has a GPU, and the code with its error, output and chunk times. The model's instructions
 (`src/prompt.ts`) include the GPU calls (see 1). The code of the reply goes into the editor
 and runs. The key stays in the page's memory for the visit, and goes only to the provider
 picked.
@@ -82,7 +83,8 @@ What remains:
 **Now: done.** The code panel (`src/editor.ts`, CodeMirror) shows the Python the model
 wrote, and the user can change it by hand: Python highlighting, line numbers, indenting,
 and Ctrl+/ (⌘/ on a Mac) to comment lines out and in. A change runs a moment after it is
-made. What the code prints shows under it, by level and chunk.
+made. What the code prints shows under it, by level and chunk, and then how its chunks were
+made, by level: on the GPU or the CPU, and how long reading and Python took.
 
 What remains: an editor for GPU kernels, once 1 gives them a language.
 
