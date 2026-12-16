@@ -9,7 +9,9 @@ work are in the [design notes](docs/design.md).
 chunkcast is built on [chunkmirage](https://github.com/JaneliaSciComp/chunkmirage)'s browser
 engine, the npm package `chunkmirage`. The engine runs chunkmirage's pipelines in the page
 (Pyodide, WebGPU, ONNX Runtime Web) and serves the results to Neuroglancer through a
-service worker. The code here started in chunkmirage's `web/` folder; its history, with
+service worker. It is not on the npm registry: `package.json` installs it from the file
+attached to a chunkmirage release, and a new engine is a new release's URL there. The code
+here started in chunkmirage's `web/` folder; its history, with
 each author's commits, came with it.
 
 ## Develop
@@ -18,6 +20,7 @@ each author's commits, came with it.
 npm install
 npm run dev        # the pages, at the address Vite prints
 npm run check      # typecheck, tests and the build
+npm run e2e        # the pages in headless Chromium (npx playwright install chromium-headless-shell first)
 npm run build      # dist/, for any static host
 npm run preview    # dist/ on localhost
 ```
