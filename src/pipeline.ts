@@ -1,7 +1,8 @@
 // The pipeline page: one demo of the gallery (cards.ts), its views computed and served by
 // the browser engine (engine.ts) as OME-Zarr, and shown in Neuroglancer.
-import { CARDS, type CardLayer, type OpControl, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
+import { CARDS, type CardLayer, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
+import { check, opFields, shown, type Field, type Schema } from "./fields";
 import { timingLines } from "./timing";
 import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage";
 import schema from "chunkmirage/schema.json";
@@ -216,14 +217,30 @@ function swapLayers(card: PipelineCard, viewer: NgViewer | undefined, view: stri
   viewer.state.restoreState(state);
 }
 
-/** Sliders over op parameters: the view is computed again under a new name, and the viewer's
- * layers of it switched to that, keeping the camera. */
+/** What shows each op parameter on the page (a card's slider, a field of "All parameters"), by
+ * view, op and name: each told a value set elsewhere, so the two agree. */
+const showing = new Map<string, ((value: unknown) => void)[]>();
+const paramKey = (view: string, op: number, param: string) => `${view}/${op}/${param}`;
+function shows(view: string, op: number, param: string, show: (value: unknown) => void) {
+  const k = paramKey(view, op, param);
+  showing.set(k, [...(showing.get(k) ?? []), show]);
+}
+
+/** Parameter `param` of op `op` of `view` set to `value`: the view is computed again under a
+ * new name, and the viewer's layers of it switched to that, keeping the camera. */
+function setParam(card: PipelineCard, ng: HTMLIFrameElement, view: string, op: number, param: string, value: unknown) {
+  const list = (edited[view] ??= structuredClone(card.views[view].ops ?? []));
+  list[op] = { ...list[op], [param]: value };
+  for (const show of showing.get(paramKey(view, op, param)) ?? []) show(value);
+  reserve(card, ng, view).catch((e) => status(`Failed: ${(e as Error).message ?? e}`));
+}
+
+/** A parameter's value now: as edited, else as the card gives it, else the op's default. */
+const paramValue = (card: PipelineCard, view: string, op: number, f: Field) =>
+  (edited[view] ?? card.views[view].ops ?? [])[op]?.[f.name] ?? f.default;
+
+/** The card's sliders, each over one op parameter. */
 function controls(card: PipelineCard, ng: HTMLIFrameElement) {
-  const apply = (c: OpControl, value: number) => {
-    const list = (edited[c.view] ??= structuredClone(card.views[c.view].ops ?? []));
-    list[c.op] = { ...list[c.op], [c.param]: value };
-    reserve(card, ng, c.view).catch((e) => status(`Failed: ${(e as Error).message ?? e}`));
-  };
   for (const c of card.controls ?? []) {
     const row = document.createElement("label");
     row.className = "control";
@@ -235,10 +252,75 @@ function controls(card: PipelineCard, ng: HTMLIFrameElement) {
     const show = () => { out.textContent = `${input.value}${c.unit}`; };
     show();
     input.addEventListener("input", show);
-    input.addEventListener("change", () => apply(c, Number(input.value)));
-    $("controls").append(row);
+    input.addEventListener("change", () => setParam(card, ng, c.view, c.op, c.param, Number(input.value)));
+    shows(c.view, c.op, c.param, (v) => { if (typeof v === "number") { input.value = String(v); show(); } });
+    $("params").before(row);
   }
-  $("controls").hidden = !card.controls?.length;
+}
+
+/** "All parameters": a field for each parameter of each op of the card's views (not the
+ * python op: the code panel's), made from chunkmirage's schema; what is typed is checked
+ * against it, and a value the op takes computes the view again. The number of fields. */
+function parameters(card: PipelineCard, ng: HTMLIFrameElement): number {
+  let n = 0;
+  for (const [view, v] of Object.entries(card.views)) {
+    const names = card.layers.filter((l) => l.view === view).map((l) => l.name).join(", ") || view;
+    (v.ops ?? []).forEach((op, i) => {
+      const fields = op.op === "python" ? null : opFields(schema as unknown as Schema, String(op.op));
+      if (!fields?.length) return;
+      const group = document.createElement("fieldset");
+      group.append(Object.assign(document.createElement("legend"), { textContent: `${names} · ${op.op}` }));
+      for (const f of fields) group.append(param(card, ng, view, i, f));
+      $("params-list").append(group);
+      n += fields.length;
+    });
+  }
+  ($("params").querySelector("summary")!).textContent = `All parameters (${n})`;
+  $("params").hidden = !n;
+  return n;
+}
+
+/** One parameter's row: its name (the schema's description on hover) and its field. */
+function param(card: PipelineCard, ng: HTMLIFrameElement, view: string, op: number, f: Field): HTMLElement {
+  const row = document.createElement("label");
+  row.className = "param";
+  const name = Object.assign(document.createElement("span"), { textContent: f.name, title: f.description });
+  const value = paramValue(card, view, op, f);
+  let input: HTMLInputElement | HTMLSelectElement;
+  if (f.kind === "select") {
+    input = document.createElement("select");
+    for (const o of f.options) input.append(new Option(o, o));
+  } else {
+    input = document.createElement("input");
+    if (f.kind === "checkbox") input.type = "checkbox";
+    else if (f.kind === "slider") Object.assign(input, { type: "range", min: String(f.min), max: String(f.max), step: String(f.step) });
+    else Object.assign(input, { type: "text", spellcheck: false, placeholder: f.nullable ? "none" : "",
+      inputMode: f.kind === "number" ? "decimal" : "text" });
+  }
+  const out = document.createElement("output");
+  const put = (v: unknown) => {
+    if (input instanceof HTMLInputElement && input.type === "checkbox") input.checked = Boolean(v);
+    else input.value = shown(v);
+    out.textContent = shown(v);
+    input.classList.remove("bad");
+    input.title = "";
+  };
+  put(value);
+  if (f.kind === "slider") input.addEventListener("input", () => { out.textContent = input.value; });
+  input.addEventListener("change", () => {
+    const got = check(f, input instanceof HTMLInputElement && input.type === "checkbox" ? input.checked : input.value);
+    if ("error" in got) {
+      input.classList.add("bad");
+      input.title = got.error;
+      status(`Not changed: ${got.error}.`);
+      return;
+    }
+    setParam(card, ng, view, op, f.name, got.value);
+  });
+  shows(view, op, f.name, put);
+  if (f.kind === "slider") row.append(name, out, input);
+  else row.append(name, input);
+  return row;
 }
 
 // ---- the visitor's Python: a python op after a view's ops, edited in the page -----------------
@@ -482,6 +564,8 @@ async function start() {
   if (card.timeline) showDates(ng, card.timeline, state.displayDimensions);
   up();
   controls(card, ng);
+  const fields = parameters(card, ng);
+  $("controls").hidden = !card.controls?.length && !fields;
   consumers(card);
   $("empty").hidden = true;
   showCounts();
