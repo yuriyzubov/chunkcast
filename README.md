@@ -20,6 +20,7 @@ each author's commits, came with it.
 npm install
 npm run dev        # the pages, at the address Vite prints
 npm run check      # typecheck, tests and the build
+npm run e2e        # the pages in headless Chromium (npx playwright install chromium-headless-shell first)
 npm run build      # dist/, for any static host
 npm run preview    # dist/ on localhost
 ```
