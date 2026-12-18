@@ -212,6 +212,21 @@ Decided 2026-12-18, for the page's state in its address:
   too, which a reload keeps and a new tab does not have: an address equal to it is a reload.
   Python that came from a link and was not run stays shown and not run after a reload.
 
+Decided 2026-12-18, for the chat's controls:
+
+* **A control is data, checked as a typed value is**: its view, its op (by its index in the
+  view, as a card's sliders name it, not the python op), its parameter, and both ends of a
+  slider must be values the op takes. A number gets a slider, true or false a checkbox;
+  choices, text and lists get none yet. One control per parameter: a new one over the same
+  parameter takes the old one's place.
+* **The model is told what it can ask for, and what was refused**: each message lists every
+  op's parameters with their values now and what each takes, the controls added so far, and
+  why the last ones were refused, once.
+* **A link's controls show at once**, unlike its Python: they are checked, and run nothing.
+* **The browser tests add controls through a hook on the page** (`addControls`), as a reply
+  does: CI has no model. The example in the instructions is checked against the contacts demo
+  in Node, so the instructions cannot show a control the page refuses.
+
 ## Open questions
 
 * Each Pyodide worker opens its own `GPUDevice`, and nothing yet divides the GPU's memory

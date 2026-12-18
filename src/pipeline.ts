@@ -1,6 +1,7 @@
 // The pipeline page: one demo of the gallery (cards.ts), its views computed and served by
 // the browser engine (engine.ts) as OME-Zarr, and shown in Neuroglancer.
 import { CARDS, type CardLayer, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
+import { checkControl, paramsContext, type ChatControl } from "./controls";
 import { codeEditor } from "./editor";
 import { check, opFields, shown, type Field, type Schema } from "./fields";
 import { changedParams, pythonOps, readState, restoreParams, viewerKept, viewerRestored, writeState, type PageState } from "./state";
@@ -223,9 +224,10 @@ function swapLayers(card: PipelineCard, viewer: NgViewer | undefined, view: stri
  * view, op and name: each told a value set elsewhere, so the two agree. */
 const showing = new Map<string, ((value: unknown) => void)[]>();
 const paramKey = (view: string, op: number, param: string) => `${view}/${op}/${param}`;
-function shows(view: string, op: number, param: string, show: (value: unknown) => void) {
+function shows(view: string, op: number, param: string, show: (value: unknown) => void): () => void {
   const k = paramKey(view, op, param);
   showing.set(k, [...(showing.get(k) ?? []), show]);
+  return () => showing.set(k, (showing.get(k) ?? []).filter((s) => s !== show));
 }
 
 /** Parameter `param` of op `op` of `view` set to `value`: the view is computed again under a
@@ -250,7 +252,7 @@ function remember(card: PipelineCard, ng: HTMLIFrameElement, now = false) {
     const viewer = (ng.contentWindow as (Window & { viewer?: NgViewer }) | null)?.viewer;
     const own = Object.fromEntries(Object.entries(python)
       .filter(([v, o]) => !(card.code?.view === v && o.code === card.code.code && !o.params)));  // the card's own code as it is: not kept
-    const hash = writeState({ params: changedParams(card, edited), python: own, pending, code: coding ?? undefined,
+    const hash = writeState({ params: changedParams(card, edited), controls: added.map((a) => a.control), python: own, pending, code: coding ?? undefined,
       viewer: viewer?.state ? viewerKept(viewer.state.toJSON()) : undefined });
     history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
     sessionStorage.setItem(stateKey(card), hash);
@@ -280,6 +282,62 @@ function controls(card: PipelineCard, ng: HTMLIFrameElement) {
     shows(c.view, c.op, c.param, (v) => { if (typeof v === "number") { input.value = String(v); show(); } });
     $("params").before(row);
   }
+}
+
+/** The controls the chat added (in the page's state too), each with how to take it away. */
+const added: { control: ChatControl; remove: () => void }[] = [];
+/** Why the chat's last controls were refused, for its next message. */
+let refusedControls: string[] = [];
+
+/** A control the chat added, under the card's: a slider or a checkbox over one op parameter,
+ * as a card's slider is, and a button that takes it away. One per parameter: a new one over
+ * the same parameter takes the old one's place. */
+function addControl(card: PipelineCard, ng: HTMLIFrameElement, c: ChatControl) {
+  added.find((a) => paramKey(a.control.view, a.control.op, a.control.param) === paramKey(c.view, c.op, c.param))?.remove();
+  const row = document.createElement("label");
+  row.className = "control chat";
+  row.innerHTML = `<span></span><output></output><button type="button" title="Remove this control">✕</button><input>`;
+  row.querySelector("span")!.textContent = c.label;
+  const input = row.querySelector("input")!, out = row.querySelector("output")!;
+  const op = (edited[c.view] ?? card.views[c.view].ops ?? [])[c.op];  // its value now: as set, else the op's default
+  const now = op?.[c.param] ?? opFields(schema as unknown as Schema, String(op?.op))?.find((f) => f.name === c.param)?.default;
+  const show = (v: unknown) => {
+    if (c.kind === "checkbox") { input.checked = Boolean(v); return; }
+    if (typeof v === "number") input.value = String(v);
+    out.textContent = `${input.value}${c.unit}`;
+  };
+  if (c.kind === "checkbox") { input.type = "checkbox"; out.replaceWith(input); }  // in the value's place
+  else Object.assign(input, { type: "range", min: String(c.min), max: String(c.max), step: String(c.step) });
+  show(now ?? (c.kind === "slider" ? c.min : false));
+  if (c.kind === "slider") input.addEventListener("input", () => show(Number(input.value)));
+  input.addEventListener("change", () => setParam(card, ng, c.view, c.op, c.param, c.kind === "checkbox" ? input.checked : Number(input.value)));
+  const unsubscribe = shows(c.view, c.op, c.param, show);
+  const entry = { control: c, remove: () => {
+    unsubscribe();
+    row.remove();
+    added.splice(added.indexOf(entry), 1);
+    remember(card, ng);
+  } };
+  row.querySelector("button")!.addEventListener("click", (e) => { e.preventDefault(); entry.remove(); });
+  added.push(entry);
+  $("params").before(row);
+  $("controls").hidden = false;
+  remember(card, ng);
+}
+
+/** Controls the chat listed (`items`), each checked against the card and the schema first:
+ * those that pass are shown, the rest refused, with why, on the status line and in the
+ * chat's next message. `errors`: blocks that could not be read. */
+function takeControls(card: PipelineCard, ng: HTMLIFrameElement, items: unknown[], errors: string[] = []) {
+  const refused = [...errors];
+  let n = 0;
+  for (const item of items) {
+    const got = checkControl(card, schema as unknown as Schema, item);
+    if ("error" in got) refused.push(got.error);
+    else { addControl(card, ng, got.control); n++; }
+  }
+  refusedControls = refused;
+  status(`${n ? `Added ${n} control${n > 1 ? "s" : ""} from the chat.` : "No control added."}${refused.length ? ` Refused: ${refused.join("; ")}.` : ""}`);
 }
 
 /** "All parameters": a field for each parameter of each op of the card's views (not the
@@ -510,6 +568,8 @@ function code(card: PipelineCard, ng: HTMLIFrameElement, saved: PageState, trust
     const input = !ops.length ? src.dtype : card.code?.view === view ? "" : engine.infos[view]?.out ?? "";
     const whole = l0.shape.every((n, i) => (chunk.at(i - l0.shape.length) ?? 0) >= n);
     const shown = (id: string) => $(id).hidden ? "" : $(id).textContent ?? "";
+    const refused = refusedControls;
+    refusedControls = [];  // told once
     return [
       `Layer ${names(view)}: apply gets its data ${pythonInput(card, view)}${input ? `, ${input}` : ""}${src.channels > 1 ? `, ${src.channels} channels` : ""}.`,
       `Axes ${src.axes.map((a) => a.name).join(", ")}; full resolution ${l0.shape.join(" x ")} voxels of ${l0.voxel.map((v) => +v.toPrecision(4)).join(" x ")} ${src.axes.at(-1)!.unit};`
@@ -523,6 +583,9 @@ function code(card: PipelineCard, ng: HTMLIFrameElement, saved: PageState, trust
       shown("code-error") ? `It fails: ${shown("code-error")}` : "",
       shown("code-output") ? `It printed:\n${shown("code-output")}` : "",
       shown("code-timing") ? `Its chunks so far, per level (medians):\n${shown("code-timing")}` : "",
+      `The pipeline's parameters, for controls:\n${paramsContext(card, schema as unknown as Schema, (v) => edited[v] ?? card.views[v].ops ?? [])}`,
+      added.length ? `Controls added so far: ${added.map((a) => `${a.control.label} (view ${a.control.view}, op ${a.control.op}, ${a.control.param})`).join("; ")}.` : "",
+      refused.length ? `The page refused your last controls: ${refused.join("; ")}.` : "",
     ].filter(Boolean).join("\n");
   };
   const put = (code: string) => {
@@ -535,7 +598,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement, saved: PageState, trust
   };
   const ask = $<HTMLDetailsElement>("ask");
   ask.addEventListener("toggle", () => {
-    void import("./chat").then((m) => m.chatPanel(ask, { context, put }))
+    void import("./chat").then((m) => m.chatPanel(ask, { context, put, controls: (items, errors) => takeControls(card, ng, items, errors) }))
       .catch((e) => status(`The chat failed to load: ${(e as Error).message ?? e}`));
   }, { once: true });
   // a link's Python, else the code open before, else the card's, else a layer as read (the
@@ -604,10 +667,17 @@ async function start() {
   controls(card, ng);
   const fields = parameters(card, ng);
   $("controls").hidden = !card.controls?.length && !fields;
+  // the chat's controls the address holds: data, checked as the chat's are, so a link's too
+  for (const item of Array.isArray(saved.controls) ? saved.controls : []) {
+    const got = checkControl(card, schema as unknown as Schema, item);
+    if ("error" in got) refused.push(got.error);
+    else addControl(card, ng, got.control);
+  }
   consumers(card);
   $("empty").hidden = true;
   showCounts();
-  Object.assign(window, { engine });  // for a console, and the headless checks
+  // for a console, and the headless checks (the chat's controls without a model)
+  Object.assign(window, { engine, addControls: (items: unknown[]) => takeControls(card, ng, items) });
   await engine.ready;  // the viewer's requests wait for it
   planned();
   status(`Python ready in ${((performance.now() - t0) / 1000).toFixed(1)} s. Chunks are computed as the viewer asks for them.`

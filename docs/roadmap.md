@@ -45,7 +45,7 @@ with the visitor's own key (Claude, OpenAI, Gemini, OpenRouter, Mistral, DeepSee
 Ollama with no key). Each message carries the layer's axes, shape, dtype and chunks, whether
 the browser has a GPU, and the code with its error, output and chunk times. The model's instructions
 (`src/prompt.ts`) include the GPU calls (see 1). The code of the reply goes into the editor
-and runs. The key stays in the page's memory for the visit, and goes only to the provider
+and runs; the controls it lists go into the parameter panel (see 4). The key stays in the page's memory for the visit, and goes only to the provider
 picked.
 
 What remains:
@@ -81,13 +81,19 @@ and layers. A reload opens the page as it was, and *Copy link* copies the addres
 a link shows and runs when the visitor says so; Python this tab ran before a reload runs at
 once.
 
+The chat adds controls on request (`src/controls.ts`): each message lists the ops of the
+card's views and their parameters, with their values now and what each takes, and the model
+can reply with a ```` ```controls ```` block, a JSON list of controls (a view, an op, a parameter, a
+label and a range). The page checks each against the schema before it shows it: a slider
+for a number, a checkbox for true or false, under the card's sliders, with a button that
+takes it away. A refused control is named on the status line and in the chat's next message.
+The model writes no code for the panel. The controls are in the page's state, so a reload or
+a link brings them back.
+
 What remains:
 
-* The chat adds controls: each message carries the views' ops and their parameters, and the
-  model can reply with a list of controls (sliders, checkboxes) over them, which the page
-  checks against the schema before it shows them. The model writes no code for the panel.
-* The chat's controls in the page's state, so a reload or a link brings them back.
-* The same fields on the map pages.
+* Choice lists among the chat's controls (an op's mode, say), as *All parameters* has.
+* The same fields and controls on the map pages.
 
 ## 5. A code editor panel
 

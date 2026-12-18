@@ -1,9 +1,10 @@
 // The pipeline page's state in its address, as Neuroglancer keeps its own there: the op
-// parameters changed from the card's, the visitor's Python, the code open, and the viewer
-// (its camera and layers). A reload opens the page as it was, and the address is the link
+// parameters changed from the card's, the controls the chat added, the visitor's Python, the
+// code open, and the viewer (its camera and layers). A reload opens the page as it was, and the address is the link
 // to share. Python is code, so where it came from matters: what this tab wrote (a reload)
 // runs again; what came from elsewhere (a link) is shown, and runs when the visitor says so.
-// The values are checked against the schema, as typed ones are. No DOM here: Node tests it.
+// The values and controls are checked against the schema, as typed ones are (controls.ts
+// checks the controls). No DOM here: Node tests it.
 import type { PipelineCard } from "./cards.ts";
 import { check, opFields, shown, type Schema } from "./fields.ts";
 
@@ -13,6 +14,8 @@ export type OpSpec = Record<string, unknown>;
 export interface PageState {
   /** Op parameters changed from the card's: by view, op index and name. */
   params?: Record<string, Record<string, Record<string, unknown>>>;
+  /** The controls the chat added, as controls.ts checks them. */
+  controls?: unknown[];
   /** Python ops that run, by view. */
   python?: Record<string, OpSpec>;
   /** Python ops shown and not run yet (from a link), by view. */
