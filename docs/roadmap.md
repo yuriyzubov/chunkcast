@@ -75,14 +75,18 @@ each parameter of each op of the card's views, made from chunkmirage's JSON Sche
 (`src/fields.ts`): a slider where the schema gives both ends, else a box, a checkbox or a
 choice; an empty box is "none" where the op takes it. A value the schema does not allow is
 marked and changes nothing; one it allows computes the view again, and a card's slider over
-the same parameter follows it.
+the same parameter follows it. The page keeps its state in its address, as Neuroglancer does
+(`src/state.ts`): the parameters changed, the Python, the code open and the viewer's camera
+and layers. A reload opens the page as it was, and *Copy link* copies the address. Python from
+a link shows and runs when the visitor says so; Python this tab ran before a reload runs at
+once.
 
 What remains:
 
 * The chat adds controls: each message carries the views' ops and their parameters, and the
   model can reply with a list of controls (sliders, checkboxes) over them, which the page
   checks against the schema before it shows them. The model writes no code for the panel.
-* The controls in the share link, as the Python is now.
+* The chat's controls in the page's state, so a reload or a link brings them back.
 * The same fields on the map pages.
 
 ## 5. A code editor panel

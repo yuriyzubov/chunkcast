@@ -3,6 +3,7 @@
 import { CARDS, type CardLayer, type PipelineCard, pythonInput, pythonViews, type Timeline } from "./cards";
 import { codeEditor } from "./editor";
 import { check, opFields, shown, type Field, type Schema } from "./fields";
+import { changedParams, pythonOps, readState, restoreParams, viewerKept, viewerRestored, writeState, type PageState } from "./state";
 import { timingLines } from "./timing";
 import { Engine, TO_SECONDS, type Control, type StoreStats, type ViewAxis } from "chunkmirage";
 import schema from "chunkmirage/schema.json";
@@ -146,11 +147,12 @@ function showDates(ng: HTMLIFrameElement, t: Timeline, names: string[]) {
 
 type NgLayer = { name: string; type: string; source: unknown; [k: string]: unknown };
 interface NgState { layers: NgLayer[]; [k: string]: unknown }
-interface NgViewer { state: { toJSON(): NgState; restoreState(s: NgState): void } }
+interface NgViewer { state: { toJSON(): NgState; restoreState(s: NgState): void; changed?: { add(f: () => void): void } } }
 
 type OpSpec = Record<string, unknown>;
 const edited: Record<string, OpSpec[]> = {};  // each view's ops as the sliders set them
 const python: Record<string, OpSpec> = {};    // the visitor's python op, after a view's ops
+const pending: Record<string, OpSpec> = {};   // Python from a link: shown, and in no view's ops until "Run it"
 const served: Record<string, string> = {};    // the name each edited view is served under
 let firstLayers: Record<string, NgLayer> = {};  // the layers as the card made them
 let busy: Promise<unknown> = Promise.resolve();  // edits, one at a time (the first after the viewer is up)
@@ -232,7 +234,29 @@ function setParam(card: PipelineCard, ng: HTMLIFrameElement, view: string, op: n
   const list = (edited[view] ??= structuredClone(card.views[view].ops ?? []));
   list[op] = { ...list[op], [param]: value };
   for (const show of showing.get(paramKey(view, op, param)) ?? []) show(value);
+  remember(card, ng);
   reserve(card, ng, view).catch((e) => status(`Failed: ${(e as Error).message ?? e}`));
+}
+
+/** The page's state into its address, a moment after the last change (a slider dragged, the
+ * viewer moved), with no history entry for each; and into this tab's own storage, so a
+ * reload of it is told from a link (see state.ts). Python from a link stays pending. */
+let rememberTimer = 0, viewerUp = false;  // nothing written before the viewer is up: the address keeps what it opened with
+const stateKey = (card: PipelineCard) => `chunkcast:${card.id}`;
+function remember(card: PipelineCard, ng: HTMLIFrameElement, now = false) {
+  clearTimeout(rememberTimer);
+  if (!viewerUp) return;
+  const write = () => {
+    const viewer = (ng.contentWindow as (Window & { viewer?: NgViewer }) | null)?.viewer;
+    const own = Object.fromEntries(Object.entries(python)
+      .filter(([v, o]) => !(card.code?.view === v && o.code === card.code.code && !o.params)));  // the card's own code as it is: not kept
+    const hash = writeState({ params: changedParams(card, edited), python: own, pending, code: coding ?? undefined,
+      viewer: viewer?.state ? viewerKept(viewer.state.toJSON()) : undefined });
+    history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
+    sessionStorage.setItem(stateKey(card), hash);
+  };
+  if (now) write();
+  else rememberTimer = window.setTimeout(write, 400);
 }
 
 /** A parameter's value now: as edited, else as the card gives it, else the op's default. */
@@ -247,7 +271,7 @@ function controls(card: PipelineCard, ng: HTMLIFrameElement) {
     row.innerHTML = `<span></span><output></output><input type="range">`;
     row.querySelector("span")!.textContent = c.label;
     const input = row.querySelector("input")!, out = row.querySelector("output")!;
-    const value = Number((card.views[c.view].ops ?? [])[c.op]?.[c.param] ?? c.min);
+    const value = Number((edited[c.view] ?? card.views[c.view].ops ?? [])[c.op]?.[c.param] ?? c.min);
     Object.assign(input, { min: String(c.min), max: String(c.max), step: String(c.step), value: String(value) });
     const show = () => { out.textContent = `${input.value}${c.unit}`; };
     show();
@@ -361,22 +385,10 @@ function withParams(code: string, params: Record<string, unknown> = {}): string 
   }).join("\n");
 }
 
-/** Python a link carries (`#python=`): python ops by view, the card's views only. */
-function linked(card: PipelineCard): Record<string, OpSpec> {
-  const m = /[#&]python=([^&]*)/.exec(location.hash);
-  if (!m) return {};
-  try {
-    const got = JSON.parse(decodeURIComponent(m[1])) as Record<string, OpSpec>;
-    return Object.fromEntries(Object.entries(got)
-      .filter(([v, o]) => v in card.views && o?.op === "python" && typeof o.code === "string")
-      .map(([v, o]) => [v, { op: "python", code: o.code, ...(o.params ? { params: o.params } : {}) }]));
-  } catch { return {}; }
-}
-
 /** The code panel: pick a view, add Python to it and edit it; the view is served again a
  * moment after each change, and the code's #uicontrol lines become sliders under it. Python
  * from a link is shown, and runs when the visitor says so. */
-function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
+function code(card: PipelineCard, ng: HTMLIFrameElement, saved: PageState, trusted: boolean): () => void {
   const views = pythonViews(card);
   if (!views.length) return () => {};
   const pick = $<HTMLSelectElement>("code-view"), text = $<HTMLTextAreaElement>("code-text");
@@ -405,6 +417,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       input.addEventListener("change", () => {
         const v = c.type === "bool" ? input.checked : Number(input.value);
         python[view] = { ...python[view], params: { ...(python[view].params as object | undefined), [c.name]: v } };
+        remember(card, ng);
         void run(view);
       });
       box.append(row);
@@ -423,11 +436,15 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
       status("The view's Python failed: see under it.");
     }
   };
-  // Python from a link, shown but not in any view's ops (so not run, by an edit of any
-  // kind) until the visitor presses "Run it"
-  const pending = linked(card);
+  // Python the address holds: what this tab ran before a reload runs again; Python from a
+  // link is shown but in no view's ops (so not run, by an edit of any kind) until the
+  // visitor presses "Run it"
+  const ran = pythonOps(card, saved.python);
+  Object.assign(pending, pythonOps(card, saved.pending), trusted ? {} : ran);
+  if (trusted) Object.assign(python, ran);
   const open = (view: string) => {
     coding = view;
+    remember(card, ng);
     pick.value = view;
     $("code-where").textContent = `Gets this layer's data ${pythonInput(card, view)}; the layer shows what it returns.`;
     const shown = pending[view] ?? python[view];
@@ -446,6 +463,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
     const view = coding!;
     python[view] = { op: "python", code: TEMPLATE };
     open(view);
+    remember(card, ng);
     void run(view);
   });
   $("code-remove").addEventListener("click", () => {
@@ -453,12 +471,14 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
     delete pending[view];
     delete python[view];
     open(view);
+    remember(card, ng);
     void run(view);
   });
   text.addEventListener("input", () => {
     const view = coding!;
-    if (pending[view]) { pending[view] = { ...pending[view], code: text.value }; return; }
+    if (pending[view]) { pending[view] = { ...pending[view], code: text.value }; remember(card, ng); return; }
     python[view] = { ...python[view], code: text.value };
+    remember(card, ng);
     clearTimeout(timer);
     timer = window.setTimeout(() => void run(view), 700);
   });
@@ -466,12 +486,13 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
     const views = Object.keys(pending);
     for (const v of views) { python[v] = pending[v]; delete pending[v]; }
     open(coding!);
+    remember(card, ng);
     for (const v of views) void run(v);
   });
   $("code-share").addEventListener("click", () => {
-    const code = encodeURIComponent(JSON.stringify({ ...python, ...pending }));
-    void navigator.clipboard.writeText(`${location.origin}${location.pathname}?card=${card.id}#python=${code}`);
-    status("Copied a link to this demo with your Python: it opens showing the code, run when the visitor chooses.");
+    remember(card, ng, true);  // the address is the link: as the page is now
+    void navigator.clipboard.writeText(location.href);
+    status("Copied a link to this demo as it is now: its settings, view and Python. The Python shows, and runs when the visitor chooses.");
   });
   $("code-plugin").addEventListener("click", () => {
     void navigator.clipboard.writeText(pluginSource(text.value));
@@ -509,6 +530,7 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
     delete pending[view];
     python[view] = { ...python[view], op: "python", code };
     open(view);
+    remember(card, ng);
     void run(view);
   };
   const ask = $<HTMLDetailsElement>("ask");
@@ -516,8 +538,11 @@ function code(card: PipelineCard, ng: HTMLIFrameElement): () => void {
     void import("./chat").then((m) => m.chatPanel(ask, { context, put }))
       .catch((e) => status(`The chat failed to load: ${(e as Error).message ?? e}`));
   }, { once: true });
-  // a link's Python, else the card's, else a layer as read (the data itself), else the first
-  open(Object.keys(pending)[0] ?? card.code?.view ?? views.find((v) => !card.views[v].ops?.length) ?? views[0]);
+  // a link's Python, else the code open before, else the card's, else a layer as read (the
+  // data itself), else the first
+  const before = saved.code && views.includes(saved.code) ? saved.code : undefined;
+  open(Object.keys(pending)[0] ?? before ?? card.code?.view ?? views.find((v) => !card.views[v].ops?.length) ?? views[0]);
+  for (const v of Object.keys(ran)) if (trusted) void run(v);  // after the viewer is up, as edits are
   $("code").hidden = false;
   // a card's own Python runs from the start: its sliders, once Python has read them
   return () => { if (coding && served[coding] && !pending[coding]) open(coding); };
@@ -542,10 +567,17 @@ async function start() {
   // the code panel at once (the code is the page's), its edits waiting for the data and viewer
   let up = () => {};
   busy = new Promise<void>((r) => { up = r; });
-  const planned = code(card, ng);
+  // the state the address holds (state.ts): a reload of this tab, or a link
+  const saved = readState(location.hash);
+  const trusted = Boolean(location.hash) && sessionStorage.getItem(stateKey(card)) === location.hash;
+  const planned = code(card, ng, saved, trusted);
   await engine.start(views, status);  // the data opened; Python still loading
-  const state = await viewerState(card);
-  firstLayers = Object.fromEntries(state.layers.map((l) => [l.name, l as NgLayer]));
+  const made = await viewerState(card);
+  firstLayers = Object.fromEntries(made.layers.map((l) => [l.name, l as NgLayer]));
+  const state = viewerRestored(made as typeof made & { layers: NgLayer[] }, saved.viewer);
+  // its parameters: computed again once the viewer is up, as a slider's change is
+  const { edited: restored, refused } = restoreParams(card, schema as unknown as Schema, saved.params);
+  Object.assign(edited, restored);
   if (card.code) {  // the code the command reads, as it is now
     const view = card.code.view, file = `${view}.py`, save = $<HTMLButtonElement>("save-code");
     Object.assign(save, { hidden: false, textContent: `Save ${file}` });
@@ -563,6 +595,12 @@ async function start() {
   void logToServer(ng);
   if (card.timeline) showDates(ng, card.timeline, state.displayDimensions);
   up();
+  for (const view of Object.keys(restored)) reserve(card, ng, view).catch((e) => status(`Failed: ${(e as Error).message ?? e}`));
+  void viewerIn(ng).then((viewer) => {
+    viewer?.state.changed?.add(() => remember(card, ng));
+    viewerUp = Boolean(viewer);
+    remember(card, ng);
+  });
   controls(card, ng);
   const fields = parameters(card, ng);
   $("controls").hidden = !card.controls?.length && !fields;
@@ -572,7 +610,8 @@ async function start() {
   Object.assign(window, { engine });  // for a console, and the headless checks
   await engine.ready;  // the viewer's requests wait for it
   planned();
-  status(`Python ready in ${((performance.now() - t0) / 1000).toFixed(1)} s. Chunks are computed as the viewer asks for them.`);
+  status(`Python ready in ${((performance.now() - t0) / 1000).toFixed(1)} s. Chunks are computed as the viewer asks for them.`
+    + (refused.length ? ` Settings in the link not applied: ${refused.join("; ")}.` : ""));
 }
 
 /** The "Read by" picker: the same views read by Neuroglancer, a web map or GDAL, each made
