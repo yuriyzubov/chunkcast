@@ -101,8 +101,9 @@ the chat as Python's errors do now.
    (b) the code panel shows where each chunk ran (GPU or CPU) and its time, which needs each
    chunk's time and device from the engine (**engine**).
 5. **Parameter forms from the schema** (chunkcast): a form for each card's parameters, from
-   `chunkmirage/schema.json`, which chunkcast already imports; then the chat adds controls
-   over them, checked against the same schema.
+   `chunkmirage/schema.json`, which chunkcast already imports; then the page's state in its
+   address, and the chat adds controls over the parameters, checked against the same schema
+   and kept in that state.
 6. **Option 2**: the `wgsl` op (**engine**), then its editor mode and chat instructions
    (chunkcast).
 
@@ -191,6 +192,25 @@ Decided 2026-12-14:
 * **Fields follow the schema**: a slider only where it gives both ends (the schema often
   gives none: a threshold's `low`), an open end one step in; the python op gets none, as the
   code panel edits it.
+
+Decided 2026-12-18, for the page's state in its address:
+
+* **The address holds the state, as Neuroglancer's does**: the parameters changed from the
+  card's, the Python, the code open, and Neuroglancer's state. A reload opens the page as it
+  was, and the link to share is the address. It is rewritten a moment after each change,
+  with no history entry for each.
+* **The layers' sources are not kept.** They name the engine of one visit
+  (`/virtual/<page>/...`, `<page>` new each time), so the viewer comes back as the card makes
+  it, with the kept camera, layout and layers over it (by name; a layer of another kind now
+  keeps only whether it shows). The views are computed again with the kept parameters, as a
+  slider's change is.
+* **The values are checked against the schema**, as typed ones are; a value it does not take
+  is left out, and the status line says so.
+* **Python from a reload runs; Python from a link waits for "Run it".** Python can send
+  requests from the visitor's browser, as the visitor, so code from someone else is shown
+  first. The page writes each state it puts in the address into the tab's `sessionStorage`
+  too, which a reload keeps and a new tab does not have: an address equal to it is a reload.
+  Python that came from a link and was not run stays shown and not run after a reload.
 
 ## Open questions
 
