@@ -29,7 +29,7 @@ export type Field = Common & (
 );
 
 /** A slider's step: about a hundredth of its range, rounded down to 1, 2 or 5 times a power of ten. */
-function niceStep(range: number): number {
+export function niceStep(range: number): number {
   const raw = range / 100, ten = 10 ** Math.floor(Math.log10(raw));
   return [5, 2, 1].map((m) => m * ten).find((s) => s <= raw) ?? ten;
 }

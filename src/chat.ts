@@ -1,13 +1,15 @@
 // The code panel's chat: ask a model for the Python, with the visitor's own key. Deep Chat
 // draws the conversation and calls the provider from this tab, through its own connection to
 // each (their APIs differ); the page adds what it knows of the layer to each message and takes
-// the code from each reply, into the editor, where it runs as code typed there does. Keys are
+// the code from each reply, into the editor, where it runs as code typed there does, and the
+// controls a reply lists (controls.ts), which the page checks before it shows them. Keys are
 // kept in this module only (not in the page's storage, which a link's Python could read), for
 // this visit, and go nowhere but to the provider picked.
 import "deep-chat";  // defines <deep-chat>
 import type { DeepChat } from "deep-chat";
 import type { DirectConnection } from "deep-chat/dist/types/directConnection";
 import type { RequestDetails } from "deep-chat/dist/types/interceptors";
+import { replyControls } from "./controls";
 import { SYSTEM } from "./prompt";
 
 /** The providers offered, by Deep Chat's name for its connection: the key each takes (none
@@ -52,6 +54,8 @@ export interface ChatHooks {
   context(): string;
   /** Code a reply ends with: into the editor, and run. */
   put(code: string): void;
+  /** The controls a reply lists, not checked yet, and why a block of them could not be read. */
+  controls(items: unknown[], errors: string[]): void;
 }
 
 /** The chat in `box`, in place of its `.chat`: the page loads this module (and Deep Chat) the
@@ -114,8 +118,11 @@ export function chatPanel(box: HTMLElement, hooks: ChatHooks) {
       },
       onMessage: ({ message, isHistory }: { message: { role?: string; text?: string }; isHistory: boolean }) => {
         if (!isHistory && message.role !== "user") waiting = false;
-        const code = !isHistory && message.role === "ai" && message.text ? replyCode(message.text) : null;
+        const reply = !isHistory && message.role === "ai" && message.text ? message.text : null;
+        const code = reply ? replyCode(reply) : null;
         if (code) hooks.put(code);
+        const listed = reply ? replyControls(reply) : null;
+        if (listed && (listed.items.length || listed.errors.length)) hooks.controls(listed.items, listed.errors);
       },
       onError: () => { waiting = false; },
     });
@@ -132,7 +139,7 @@ export function chatPanel(box: HTMLElement, hooks: ChatHooks) {
 /** How the chat looks: the page's dark colours. */
 const LOOK = {
   errorMessages: { displayServiceErrorMessages: true },
-  introMessage: { text: "Say what this layer should show, e.g. \"threshold it with a slider and number the connected pieces\". The code I write replaces the code above and runs." },
+  introMessage: { text: "Say what this layer should show, e.g. \"threshold it with a slider and number the connected pieces\". The code I write replaces the code above and runs. I can also add sliders over the pipeline's own settings, e.g. \"a slider for the smallest size\"." },
   textInput: { placeholder: { text: "What should the code do?" }, styles: { container: { backgroundColor: "#0e1014", border: "1px solid #262c36", color: "#e7e9ec" } } },
   chatStyle: { width: "100%", height: "380px", backgroundColor: "#0e1014", border: "1px solid #262c36", borderRadius: "6px", fontSize: "13px", fontFamily: "system-ui, sans-serif" },
   messageStyles: {

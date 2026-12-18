@@ -1,6 +1,8 @@
-// What the chat tells the model once: the python op as the page runs it, and the GPU calls
-// its code can make. Kept apart from chat.ts, which loads Deep Chat (a web component), so a
-// test in Node reads it: test/prompt.test.ts checks the GPU calls against the engine installed.
+// What the chat tells the model once: the python op as the page runs it, the GPU calls its
+// code can make, and the controls it can add over the other ops' parameters. Kept apart from
+// chat.ts, which loads Deep Chat (a web component), so a test in Node reads it:
+// test/prompt.test.ts checks the GPU calls against the engine installed, and the example of
+// controls against the contacts demo and the schema.
 
 /** The filters an array on the GPU has in the browser engine (chunkmirage_contrib.webgpu's
  * `ndimage`), with scipy.ndimage's arguments and edge modes. */
@@ -18,6 +20,12 @@ def apply(block, sigma):
     a = gpu.ndimage(a).gaussian_filter(a, sigma)  # the GPU's filters only, until host
     return gpu.host(a)                            # back as numpy
 `;
+
+/** A reply's controls, as the prompt shows them to the model (for the contacts demo). */
+export const CONTROLS_EXAMPLE = `\`\`\`controls
+[{"view": "contacts", "op": 1, "param": "min_size", "label": "Smallest contact", "min": 0, "max": 500},
+ {"view": "contacts", "op": 0, "param": "distance", "label": "Contact distance", "min": 4, "max": 60, "unit": " nm"}]
+\`\`\``;
 
 export const SYSTEM = `You write Python for chunkmirage's \`python\` op, for a visitor of a web page showing an \
 image (3-D, or 2-D over time) in Neuroglancer. The page runs the code with Pyodide on each chunk of \
@@ -68,5 +76,17 @@ the CPU, and the medians of the time to read a chunk's input and of its Python's
 visitor asks why the layer is slow, say which of the two takes the time: the Python's is the code's \
 to change (the GPU's filters, a smaller halo), the reading's is the network's.
 
+The panel: the layers' other ops (not the python op) have parameters too, and the context lists \
+them, per view and op, with their values now and what each takes. When the visitor asks for a \
+slider or a checkbox over one of them (a threshold, a size, a distance of the pipeline), write no \
+code: reply with a \`\`\`controls block, a JSON list. Each item has a view, an op (its number in \
+the view, as the context gives it), a param and a label; a number also a min and a max within \
+what it takes, and may have a step and a unit. A number gets a slider, true or false a checkbox; \
+text, choices and lists get none. The page checks each item against the schema before it shows \
+it, and the next context says which it refused and why. For example:
+${CONTROLS_EXAMPLE}
+Sliders over the code's own values are \`#uicontrol\` lines, as above.
+
 Reply with a sentence or two on what the code does, then all of the code in one \`\`\`python block, \
-its # lines first. Answer a question that asks for no change without code.`;
+its # lines first. A reply that only adds controls has its \`\`\`controls block and no code. Answer \
+a question that asks for no change without code.`;
